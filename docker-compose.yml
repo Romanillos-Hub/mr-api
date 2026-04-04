@@ -16,15 +16,6 @@ services:
     logging:
       driver: none
 
-  redis:
-    image: redis:${REDIS_SERVER_VERSION}
-    ports:
-      - 6379:6379
-    restart: ${RESTART_POLICY}
-    volumes:
-      - ./conf/redis.conf:/usr/local/etc/redis/redis.conf
-    command: redis-server /usr/local/etc/redis/redis.conf
-
 volumes:
   mongodb-data:
     driver: local

@@ -17,6 +17,7 @@
 graph.png
 
 .override.env
+.env
 docker-compose.override.yml
 *.code-workspace
 

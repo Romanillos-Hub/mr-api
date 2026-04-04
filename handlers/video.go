@@ -9,7 +9,6 @@ import (
 	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-redis/redis"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -20,16 +19,14 @@ import (
 var videoCollectionName = "video"
 
 type VideoHandler struct {
-	collection  *mongo.Collection
-	ctx         context.Context
-	redisClient *redis.Client
+	collection *mongo.Collection
+	ctx        context.Context
 }
 
-func NewVideoHandler(ctx context.Context, database *mongo.Database, redisClient *redis.Client) *VideoHandler {
+func NewVideoHandler(ctx context.Context, database *mongo.Database) *VideoHandler {
 	return &VideoHandler{
-		collection:  database.Collection(videoCollectionName),
-		ctx:         ctx,
-		redisClient: redisClient,
+		collection: database.Collection(videoCollectionName),
+		ctx:        ctx,
 	}
 }
 
@@ -43,39 +40,27 @@ func NewVideoHandler(ctx context.Context, database *mongo.Database, redisClient 
 //	'200':
 //	    description: Successful operation
 func (handler *VideoHandler) ListVideoHandler(c *gin.Context) {
-	val, err := handler.redisClient.Get(videoCollectionName).Result()
-	if err == redis.Nil {
-		log.Printf("Video list requested to MongoDB")
-		cur, err := handler.collection.Find(handler.ctx, bson.M{})
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
-		defer cur.Close(handler.ctx)
 
-		videoList := make([]models.Video, 0)
-		for cur.Next(handler.ctx) {
-			var video models.Video
-			cur.Decode(&video)
-			videoList = append(videoList, video)
-		}
-
-		for i, video := range videoList {
-			videoList[i].LatLng = []float64{video.Meta.Geo.Lat, video.Meta.Geo.Lng}
-		}
-
-		data, _ := json.Marshal(videoList)
-		handler.redisClient.Set(videoCollectionName, string(data), 0)
-		c.JSON(http.StatusOK, videoList)
-	} else if err != nil {
+	cur, err := handler.collection.Find(handler.ctx, bson.M{})
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
-	} else {
-		log.Printf("Video list requested to Redis")
-		videoList := make([]models.Video, 0)
-		json.Unmarshal([]byte(val), &videoList)
-		c.JSON(http.StatusOK, videoList)
 	}
+	defer cur.Close(handler.ctx)
+
+	videoList := make([]models.Video, 0)
+	for cur.Next(handler.ctx) {
+		var video models.Video
+		cur.Decode(&video)
+		videoList = append(videoList, video)
+	}
+
+	for i, video := range videoList {
+		videoList[i].LatLng = []float64{video.Meta.Geo.Lat, video.Meta.Geo.Lng}
+	}
+
+	c.JSON(http.StatusOK, videoList)
+
 }
 
 // swagger:operation POST /video video newVideo
@@ -104,8 +89,6 @@ func (handler *VideoHandler) NewVideoHandler(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error while inserting a new video -> " + err.Error()})
 		return
 	}
-
-	handler.redisClient.Del(videoCollectionName)
 
 	c.JSON(http.StatusOK, video)
 }
@@ -157,8 +140,6 @@ func (handler *VideoHandler) UpdateVideoHandler(c *gin.Context) {
 		return
 	}
 
-	handler.redisClient.Del(videoCollectionName)
-
 	c.JSON(http.StatusOK, gin.H{"message": "Video has been updated"})
 }
 
@@ -190,8 +171,6 @@ func (handler *VideoHandler) DeleteVideoHandler(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-
-	handler.redisClient.Del(videoCollectionName)
 
 	c.JSON(http.StatusOK, gin.H{"message": "Video has been deleted"})
 }
@@ -241,9 +220,13 @@ func (handler *VideoHandler) GetOneVideoHandler(c *gin.Context) {
 	if err != nil {
 		fmt.Printf("Unable to obtain video comments for video %v due to: %v", video.ID.Hex(), err)
 	}
-	data, err := io.ReadAll(commentResponse.Body)
-	if err != nil {
-		fmt.Printf("Unable to obtain video comments for video %v due to: %v", video.ID.Hex(), err)
+
+	var data []byte
+	if commentResponse != nil {
+		data, err = io.ReadAll(commentResponse.Body)
+		if err != nil {
+			fmt.Printf("Unable to obtain video comments for video %v due to: %v", video.ID.Hex(), err)
+		}
 	}
 
 	fmt.Printf("Requested data: %v\n", string(data))

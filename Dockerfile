@@ -10,6 +10,8 @@ RUN go build -o app
 
 FROM alpine
 
+RUN apk add --no-cache ca-certificates
+
 WORKDIR /app
 
 COPY --from=build-env /app/app /app/app

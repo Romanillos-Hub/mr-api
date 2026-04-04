@@ -2,17 +2,18 @@
 //
 // So we will need to add a description
 //
-//	Schemes: http
-//  Host: localhost:8080
-//	BasePath: /
-//	Version: 1.0.0
-//	Contact: Javi <hi@orov.io> https://soriandev.orov.io
+//		Schemes: http
+//	 Host: localhost:8080
+//		BasePath: /
+//		Version: 1.0.0
+//		Contact: Javi <hi@orov.io> https://soriandev.orov.io
 //
-//	Consumes:
-//	- application/json
+//		Consumes:
+//		- application/json
 //
-//	Produces:
-//	- application/json
+//		Produces:
+//		- application/json
+//
 // swagger:meta
 package main
 
@@ -25,7 +26,6 @@ import (
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
-	"github.com/go-redis/redis"
 
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -44,6 +44,7 @@ var authMiddleware *auth.AuthMiddleware
 
 func init() {
 	ctx := context.Background()
+	log.Println("initializing DB")
 	client, err := mongo.Connect(ctx, options.Client().ApplyURI(os.Getenv("MONGO_URI")))
 	if err != nil {
 		log.Fatal("Can't connect to database: " + err.Error())
@@ -55,18 +56,9 @@ func init() {
 	log.Println("Connected to MongoDB")
 	database := client.Database(os.Getenv("MONGO_DATABASE"))
 
-	redisClient := redis.NewClient(&redis.Options{
-		Addr:     os.Getenv("REDIS_HOST"),
-		Password: os.Getenv("REDIS_PASSWORD"),
-		DB:       0,
-	})
-
-	status := redisClient.Ping()
-	log.Printf("Redis: %s\n", status)
-
-	linkHandler = handlers.NewLinkHandler(ctx, database, redisClient)
-	videoHandler = handlers.NewVideoHandler(ctx, database, redisClient)
-	qrHandler = handlers.NewQRHandler(ctx, database, redisClient)
+	linkHandler = handlers.NewLinkHandler(ctx, database)
+	videoHandler = handlers.NewVideoHandler(ctx, database)
+	qrHandler = handlers.NewQRHandler(ctx, database)
 	assetLinks = handlers.NewAssetLinks()
 	pingHandler = handlers.NewPingHandler()
 	adminHandler = handlers.NewAdminHandler()
@@ -98,7 +90,7 @@ func main() {
 	router.GET("/video/:id", videoHandler.GetOneVideoHandler)
 
 	router.GET("/siempre-abierto/video/qr/:qr", qrHandler.RedirectToVideoByQR)
-        router.GET("/siempre-abierto/app/qr/47244846-5012-4e30-9fd7-e700b5c20df5", qrHandler.DownloadApp)
+	router.GET("/siempre-abierto/app/qr/47244846-5012-4e30-9fd7-e700b5c20df5", qrHandler.DownloadApp)
 	router.GET("/.well-known/assetlinks.json", assetLinks.SendManifest)
 
 	router.GET("/ping", pingHandler.Ping)

@@ -1,11 +1,9 @@
 package handlers
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-redis/redis"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -16,16 +14,14 @@ import (
 var linkCollectionName = "link"
 
 type LinkHandler struct {
-	collection  *mongo.Collection
-	ctx         context.Context
-	redisClient *redis.Client
+	collection *mongo.Collection
+	ctx        context.Context
 }
 
-func NewLinkHandler(ctx context.Context, database *mongo.Database, redisClient *redis.Client) *LinkHandler {
+func NewLinkHandler(ctx context.Context, database *mongo.Database) *LinkHandler {
 	return &LinkHandler{
-		collection:  database.Collection(linkCollectionName),
-		ctx:         ctx,
-		redisClient: redisClient,
+		collection: database.Collection(linkCollectionName),
+		ctx:        ctx,
 	}
 }
 
@@ -35,36 +31,24 @@ func NewLinkHandler(ctx context.Context, database *mongo.Database, redisClient *
 // produces:
 // - application/json
 // responses:
-//     '200':
-//         description: Successful operation
+//
+//	'200':
+//	    description: Successful operation
 func (handler *LinkHandler) ListLinkHandler(c *gin.Context) {
-	val, err := handler.redisClient.Get(linkCollectionName).Result()
-	if err == redis.Nil {
-		cur, err := handler.collection.Find(handler.ctx, bson.M{})
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
-		defer cur.Close(handler.ctx)
-
-		linkList := make([]models.Link, 0)
-		for cur.Next(handler.ctx) {
-			var link models.Link
-			cur.Decode(&link)
-			linkList = append(linkList, link)
-		}
-
-		data, _ := json.Marshal(linkList)
-		handler.redisClient.Set(linkCollectionName, string(data), 0)
-		c.JSON(http.StatusOK, linkList)
-	} else if err != nil {
+	cur, err := handler.collection.Find(handler.ctx, bson.M{})
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
-	} else {
-		linkList := make([]models.Link, 0)
-		json.Unmarshal([]byte(val), &linkList)
-		c.JSON(http.StatusOK, linkList)
 	}
+	defer cur.Close(handler.ctx)
+
+	linkList := make([]models.Link, 0)
+	for cur.Next(handler.ctx) {
+		var link models.Link
+		cur.Decode(&link)
+		linkList = append(linkList, link)
+	}
+	c.JSON(http.StatusOK, linkList)
 }
 
 // swagger:operation POST /link link newLink
@@ -73,10 +57,11 @@ func (handler *LinkHandler) ListLinkHandler(c *gin.Context) {
 // produces:
 // - application/json
 // responses:
-//     '200':
-//         description: Successful operation
-//     '400':
-//         description: Invalid input
+//
+//	'200':
+//	    description: Successful operation
+//	'400':
+//	    description: Invalid input
 func (handler *LinkHandler) NewLinkHandler(c *gin.Context) {
 	var link models.Link
 	if err := c.ShouldBindJSON(&link); err != nil {
@@ -91,8 +76,6 @@ func (handler *LinkHandler) NewLinkHandler(c *gin.Context) {
 		return
 	}
 
-	handler.redisClient.Del(linkCollectionName)
-
 	c.JSON(http.StatusOK, link)
 }
 
@@ -100,20 +83,22 @@ func (handler *LinkHandler) NewLinkHandler(c *gin.Context) {
 // Update an existing link
 // ---
 // parameters:
-// - name: id
-//   in: path
-//   description: ID of the link
-//   required: true
-//   type: string
+//   - name: id
+//     in: path
+//     description: ID of the link
+//     required: true
+//     type: string
+//
 // produces:
 // - application/json
 // responses:
-//     '200':
-//         description: Successful operation
-//     '400':
-//         description: Invalid input
-//     '404':
-//         description: Invalid link ID
+//
+//	'200':
+//	    description: Successful operation
+//	'400':
+//	    description: Invalid input
+//	'404':
+//	    description: Invalid link ID
 func (handler *LinkHandler) UpdateLinkHandler(c *gin.Context) {
 	id := c.Param("id")
 	var link models.Link
@@ -137,8 +122,6 @@ func (handler *LinkHandler) UpdateLinkHandler(c *gin.Context) {
 		return
 	}
 
-	handler.redisClient.Del(linkCollectionName)
-
 	c.JSON(http.StatusOK, gin.H{"message": "Link has been updated"})
 }
 
@@ -153,11 +136,13 @@ func (handler *LinkHandler) UpdateLinkHandler(c *gin.Context) {
 //     description: ID of the link
 //     required: true
 //     type: string
+//
 // responses:
-//     '200':
-//         description: Successful operation
-//     '404':
-//         description: Invalid link ID
+//
+//	'200':
+//	    description: Successful operation
+//	'404':
+//	    description: Invalid link ID
 func (handler *LinkHandler) DeleteLinkHandler(c *gin.Context) {
 	id := c.Param("id")
 	objectId, _ := primitive.ObjectIDFromHex(id)
@@ -168,8 +153,6 @@ func (handler *LinkHandler) DeleteLinkHandler(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-
-	handler.redisClient.Del(linkCollectionName)
 
 	c.JSON(http.StatusOK, gin.H{"message": "Link has been deleted"})
 }
@@ -185,9 +168,11 @@ func (handler *LinkHandler) DeleteLinkHandler(c *gin.Context) {
 //     description: link ID
 //     required: true
 //     type: string
+//
 // responses:
-//     '200':
-//         description: Successful operation
+//
+//	'200':
+//	    description: Successful operation
 func (handler *LinkHandler) GetOneLinkHandler(c *gin.Context) {
 	id := c.Param("id")
 	objectId, _ := primitive.ObjectIDFromHex(id)

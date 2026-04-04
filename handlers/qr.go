@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-redis/redis"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"golang.org/x/net/context"
@@ -14,16 +13,14 @@ import (
 const blogURL = "https://blog.romanillos.net"
 
 type QRHandler struct {
-	video       *mongo.Collection
-	ctx         context.Context
-	redisClient *redis.Client
+	video *mongo.Collection
+	ctx   context.Context
 }
 
-func NewQRHandler(ctx context.Context, database *mongo.Database, redisClient *redis.Client) *QRHandler {
+func NewQRHandler(ctx context.Context, database *mongo.Database) *QRHandler {
 	return &QRHandler{
-		video:       database.Collection(videoCollectionName),
-		ctx:         ctx,
-		redisClient: redisClient,
+		video: database.Collection(videoCollectionName),
+		ctx:   ctx,
 	}
 }
 
@@ -38,9 +35,11 @@ func NewQRHandler(ctx context.Context, database *mongo.Database, redisClient *re
 //     description: QR ID
 //     required: true
 //     type: string
+//
 // responses:
-//     '200':
-//         description: Successful operation
+//
+//	'200':
+//	    description: Successful operation
 func (handler *QRHandler) RedirectToVideoByQR(c *gin.Context) {
 	QR := c.Param("qr")
 	cur := handler.video.FindOne(handler.ctx, bson.M{
